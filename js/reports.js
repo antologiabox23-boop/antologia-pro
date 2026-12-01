@@ -660,6 +660,7 @@ ${table.outerHTML}
                 paymentsCount: userPayments.length,
                 totalPaid,
                 membershipEnd: membershipEndRaw,
+                lastAmount: lastPayWithEnd ? Utils.parseAmount(lastPayWithEnd.amount) : 0,
                 expiredInPeriod: !!expiredInPeriod,
                 postExpiryAttendance
             };
@@ -720,7 +721,7 @@ ${table.outerHTML}
             }
 
             // Botón WhatsApp recordatorio membresía
-            // (usa WhatsApp.openWA: en PC copia al portapapeles y abre el chat en blanco; en móvil abre wa.me con el texto)
+            // (abre popup para cafetería opcional y luego WhatsApp.openWA)
             let waBtn = '';
             if (d.user.phone && d.membershipEnd) {
                 waBtn = `<button type="button" class="btn btn-success btn-sm py-0 px-1 ms-1" title="Enviar recordatorio WhatsApp" style="font-size:11px" onclick="Reports.sendCombinedWA('${d.user.id}')"><i class="fab fa-whatsapp"></i></button>`;
@@ -748,22 +749,67 @@ ${table.outerHTML}
         UI.showSuccessToast('Informe generado');
     }
 
-    function buildCombinedWAMessage(d) {
+    function buildCombinedWAMessage(d, cafeteria = 0) {
+        const membresia = d.lastAmount || 0;
+        const total     = membresia + cafeteria;
+        const cafeLine  = cafeteria > 0 ? `Cafetería: *${Utils.formatCurrency(cafeteria)}*\n\n` : '';
+        const totalLine = cafeteria > 0 ? `Total a pagar: *${Utils.formatCurrency(total)}*\n\n` : '';
         return `Hola, *${d.user.name.split(' ')[0]}* 😊\n\n` +
             `Estamos realizando el cierre del mes y al revisar nuestro sistema notamos que tu membresía venció el *${Utils.formatDate(d.membershipEnd)}* y aún no hemos registrado tu pago.\n\n` +
-            `Resumen de tu saldo.\n\n` +
-            `Membresía vencida: $.000.\n\n` +
-            `cafetería: $.000.\n\n` +
-            `Total a pagar, $ .000.\n\n` +
-            `Si ya cancelaste, alleganos tu comprobante para actualizar tu estado en el sistema. Si aún está pendiente, puedes hacerlo a través de la llave @antologiabox23.\n\n` +
-            `\n\n` +
+            `Resumen de tu saldo:\n\n` +
+            `Membresía vencida: *${Utils.formatCurrency(membresia)}*\n\n` +
+            cafeLine + totalLine +
+            `Si ya cancelaste, envíanos tu comprobante para actualizar tu estado en el sistema. Si aún está pendiente, puedes hacerlo a través de la llave @antologiabox23.\n\n` +
             `Si tienes alguna duda o novedad, escríbenos y con gusto te ayudamos. ¡Gracias por ser parte de Antología Box 23 🌟!`;
     }
 
     function sendCombinedWA(userId) {
         const item = window._combinedReportData?.reportData?.find(d => String(d.user.id) === String(userId));
         if (!item || !item.user.phone || !item.membershipEnd) return;
-        WhatsApp.openWA(item.user.phone, buildCombinedWAMessage(item));
+
+        document.getElementById('waCafeModal')?.remove();
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+        <div class="modal fade" id="waCafeModal" tabindex="-1">
+          <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-coffee me-2"></i>Cobro de cierre</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-1"><strong>${Utils.escapeHtml(item.user.name)}</strong></div>
+                <div class="mb-3 small">Último valor de membresía: <strong>${Utils.formatCurrency(item.lastAmount || 0)}</strong></div>
+                <label class="form-label">Cafetería (opcional)</label>
+                <input type="number" min="0" step="500" class="form-control" id="waCafeInput" placeholder="0">
+                <div class="mt-3 fw-bold">Total: <span id="waCafeTotal">${Utils.formatCurrency(item.lastAmount || 0)}</span></div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-success" id="waCafeSend"><i class="fab fa-whatsapp me-1"></i>Enviar</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+        document.body.appendChild(wrap.firstElementChild);
+
+        const modalEl = document.getElementById('waCafeModal');
+        const input   = document.getElementById('waCafeInput');
+        const modal   = new bootstrap.Modal(modalEl);
+
+        input.addEventListener('input', () => {
+            const c = parseFloat(input.value) || 0;
+            document.getElementById('waCafeTotal').textContent =
+                Utils.formatCurrency((item.lastAmount || 0) + c);
+        });
+        document.getElementById('waCafeSend').addEventListener('click', () => {
+            const cafeteria = Math.max(0, parseFloat(input.value) || 0);
+            modal.hide();
+            WhatsApp.openWA(item.user.phone, buildCombinedWAMessage(item, cafeteria));
+        });
+        modalEl.addEventListener('hidden.bs.modal', () => modalEl.remove());
+        modal.show();
+        setTimeout(() => input.focus(), 300);
     }
 
     async function exportCombinedReport() {
@@ -833,57 +879,61 @@ ${table.outerHTML}
             UI.showErrorToast('Error al generar archivo Excel');
         }
     }
-     function getRankingData() {
-    const from   = document.getElementById('rankFrom')?.value;
-    const to     = document.getElementById('rankTo')?.value;
-    const top    = parseInt(document.getElementById('rankTop')?.value || '10', 10);
-    const status = document.getElementById('rankStatus')?.value || 'active';
-    if (!from || !to) { UI.showWarningToast('Selecciona el rango de fechas'); return null; }
-    if (from > to)    { UI.showErrorToast('La fecha inicial debe ser menor a la final'); return null; }
 
-    const counts = {}, last = {};
-    Storage.getAttendance().forEach(a => {
-        if (a.status !== 'presente' || a.date < from || a.date > to) return;
-        counts[a.userId] = (counts[a.userId] || 0) + 1;
-        if (!last[a.userId] || a.date > last[a.userId]) last[a.userId] = a.date;
-    });
+    // ═══ RANKING DE ASISTENCIAS ══════════════════════════════════════════
 
-    let rows = Storage.getUsers()
-        .filter(u => u.affiliationType !== 'Entrenador(a)' && !u.name.toLowerCase().includes('clase'))
-        .filter(u => status === 'all' || u.status === 'active')
-        .map(u => ({ user: u, count: counts[u.id] || 0, last: last[u.id] || null }))
-        .filter(r => r.count > 0)
-        .sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
+    function getRankingData() {
+        const from   = document.getElementById('rankFrom')?.value;
+        const to     = document.getElementById('rankTo')?.value;
+        const top    = parseInt(document.getElementById('rankTop')?.value || '10', 10);
+        const status = document.getElementById('rankStatus')?.value || 'active';
+        if (!from || !to) { UI.showWarningToast('Selecciona el rango de fechas'); return null; }
+        if (from > to)    { UI.showErrorToast('La fecha inicial debe ser menor a la final'); return null; }
 
-    const total = rows.length;
-    if (top > 0) rows = rows.slice(0, top);
-    return { rows, from, to, total };
-}
+        const counts = {}, last = {};
+        Storage.getAttendance().forEach(a => {
+            if (a.status !== 'presente' || a.date < from || a.date > to) return;
+            counts[a.userId] = (counts[a.userId] || 0) + 1;
+            if (!last[a.userId] || a.date > last[a.userId]) last[a.userId] = a.date;
+        });
 
-function generateRankingReport() {
-    const d = getRankingData();
-    if (!d) return;
-    window._rankingData = d;
-    const medals = ['🥇', '🥈', '🥉'];
-    document.getElementById('rankingList').innerHTML = d.rows.length
-        ? d.rows.map((r, i) => `<tr>
-            <td>${medals[i] || i + 1}</td>
-            <td><strong>${Utils.escapeHtml(r.user.name)}</strong></td>
-            <td class="text-center"><span class="badge bg-primary">${r.count}</span></td>
-            <td>${Utils.formatDate(r.last)}</td></tr>`).join('')
-        : '<tr><td colspan="4" class="text-center text-muted">Sin asistencias en el período</td></tr>';
-    UI.showSuccessToast(`Ranking generado (${d.rows.length} de ${d.total})`);
-}
+        let rows = Storage.getUsers()
+            .filter(u => u.affiliationType !== 'Entrenador(a)' && !u.name.toLowerCase().includes('clase'))
+            .filter(u => status === 'all' || u.status === 'active')
+            .map(u => ({ user: u, count: counts[u.id] || 0, last: last[u.id] || null }))
+            .filter(r => r.count > 0)
+            .sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
 
-function exportRankingCSV() {
-    const d = window._rankingData;
-    if (!d) return UI.showWarningToast('Primero genera el informe');
-    let csv = 'Posición,Usuario,Documento,Clases,Última asistencia\n';
-    d.rows.forEach((r, i) => {
-        csv += `${i + 1},"${r.user.name}","${r.user.document || ''}",${r.count},${r.last || ''}\n`;
-    });
-    Utils.downloadFile('\uFEFF' + csv, `ranking_asistencias_${d.from}_${d.to}.csv`, 'text/csv;charset=utf-8');
-}
+        const total = rows.length;
+        if (top > 0) rows = rows.slice(0, top);
+        return { rows, from, to, total };
+    }
+
+    function generateRankingReport() {
+        const d = getRankingData();
+        if (!d) return;
+        window._rankingData = d;
+        const medals = ['🥇', '🥈', '🥉'];
+        document.getElementById('rankingList').innerHTML = d.rows.length
+            ? d.rows.map((r, i) => `<tr>
+                <td>${medals[i] || i + 1}</td>
+                <td><strong>${Utils.escapeHtml(r.user.name)}</strong></td>
+                <td class="text-center"><span class="badge bg-primary">${r.count}</span></td>
+                <td>${Utils.formatDate(r.last)}</td></tr>`).join('')
+            : '<tr><td colspan="4" class="text-center text-muted">Sin asistencias en el período</td></tr>';
+        UI.showSuccessToast(`Ranking generado (${d.rows.length} de ${d.total})`);
+    }
+
+    function exportRankingCSV() {
+        const d = window._rankingData;
+        if (!d) return UI.showWarningToast('Primero genera el informe');
+        let csv = 'Posición,Usuario,Documento,Clases,Última asistencia\n';
+        d.rows.forEach((r, i) => {
+            csv += `${i + 1},"${r.user.name}","${r.user.document || ''}",${r.count},${r.last || ''}\n`;
+        });
+        Utils.downloadFile('\uFEFF' + csv, `ranking_asistencias_${d.from}_${d.to}.csv`, 'text/csv;charset=utf-8');
+    }
+
     return { initialize, editMovement, sendCombinedWA };
 })();
 window.Reports = Reports;
