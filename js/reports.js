@@ -751,15 +751,10 @@ ${table.outerHTML}
     function buildCombinedWAMessage(d) {
         return `Hola, *${d.user.name.split(' ')[0]}* 😊\n\n` +
             `Estamos realizando el cierre del mes y al revisar nuestro sistema notamos que tu membresía venció el *${Utils.formatDate(d.membershipEnd)}* y aún no hemos registrado tu pago.\n\n` +
-            `\n\n` +
             `Resumen de tu saldo.\n\n` +
-            `\n\n` +
             `Membresía vencida: $.000.\n\n` +
-            `\n\n` +
             `cafetería: $.000.\n\n` +
-            `\n\n` +
             `Total a pagar, $ .000.\n\n` +
-            `\n\n` +
             `Si ya cancelaste, alleganos tu comprobante para actualizar tu estado en el sistema. Si aún está pendiente, puedes hacerlo a través de la llave @antologiabox23.\n\n` +
             `\n\n` +
             `Si tienes alguna duda o novedad, escríbenos y con gusto te ayudamos. ¡Gracias por ser parte de Antología Box 23 🌟!`;
