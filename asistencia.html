@@ -6,7 +6,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0d1117">
 <title>Asistencia · Antología Box23</title>
-    <link rel="icon" type="image/png" href="images/logo.png">
 
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -127,7 +126,8 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
     padding: .5rem 1.25rem;
     display: flex;
     align-items: center;
-    gap: 1.5rem;
+    flex-wrap: wrap;
+    gap: .75rem 1.5rem;
     font-size: .82rem;
 }
 .counter-item { display: flex; align-items: center; gap: .4rem; }
@@ -142,6 +142,16 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
 .counter-item.c-absent  .num { color: var(--danger); }
 .counter-item.c-total   .num { color: var(--teal); }
 .divider-v { width: 1px; height: 2rem; background: var(--border); }
+.cnt-by-class { display: flex; gap: .4rem; flex-wrap: wrap; }
+.cnt-chip {
+    background: rgba(255,255,255,.06);
+    border-radius: 6px;
+    padding: .15rem .5rem;
+    font-size: .75rem;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.cnt-chip strong { color: var(--teal); font-family: 'Barlow Condensed', sans-serif; font-size: .95rem; margin-left: .15rem; }
 
 /* ── Search bar ──────────────────────────────────────────── */
 .search-wrap {
@@ -277,12 +287,6 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
 .btn-attend.present.active { background: var(--success); border-color: var(--success); color: #0d1117; }
 .btn-attend.absent         { background: rgba(248,81,73,.12); border-color: rgba(248,81,73,.3); color: var(--danger); }
 .btn-attend.absent.active  { background: var(--danger);  border-color: var(--danger);  color: #fff; }
-.btn-attend.absent:disabled,
-.btn-attend.absent.is-disabled {
-    opacity: .35;
-    cursor: not-allowed;
-    pointer-events: auto;
-}
 .btn-attend.emergency { 
     background: rgba(37,211,102,.12); 
     border-color: rgba(37,211,102,.3); 
@@ -393,8 +397,7 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
     gap: .3rem;
     margin-top: .1rem;
 }
-.confirm-sheet input.note-input,
-.confirm-sheet select.note-input {
+.confirm-sheet input.note-input {
     width: 100%;
     background: var(--surface);
     border: 1px solid var(--border);
@@ -406,11 +409,7 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
     font-family: 'Barlow', sans-serif;
 }
 .confirm-sheet input.note-input:focus { outline: none; border-color: var(--teal); }
-.confirm-sheet select.note-input { appearance: auto; }
-.confirm-sheet.pay-sheet { max-height: 92vh; overflow-y: auto; }
-.confirm-sheet.pay-sheet .pay-label { font-size: .72rem; color: var(--muted); margin-bottom: .25rem; display: block; }
-.confirm-sheet.pay-sheet .note-input { margin-bottom: .8rem; }
-.confirm-sheet.pay-sheet .confirm-btns { margin-top: .4rem; }
+
 /* ── Scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -422,7 +421,7 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
 <!-- Header -->
 <header class="app-header">
     <div class="d-flex align-items-center gap-2">
-        <img src="images/logo.png" alt="Antología Box23" style="height:40px;width:auto;object-fit:contain;filter:drop-shadow(0 0 6px rgba(39,249,212,.5))">
+        <img src="images/logo.png" alt="Antología Box23" style="height:40px;width:auto;object-fit:contain;filter:drop-shadow(0 0 6px rgba(39,249,212,.5))" onerror="this.style.display='none'">
         <span style="font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:1.15rem;letter-spacing:.04em;text-transform:uppercase;color:#e6edf3">ANTOLOGÍA <span style="color:#27F9D4">BOX23</span></span><span style="font-family:'Barlow Condensed',sans-serif;font-size:1rem;color:var(--muted);margin-left:.35rem">/ Asistencia</span>
     </div>
     <div class="date-nav">
@@ -443,6 +442,8 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
         <span class="num" id="cntPresent">0</span>
         <span class="lbl">Presentes</span>
     </div>
+    <div class="divider-v"></div>
+    <div class="cnt-by-class" id="cntByClass"></div>
 </div>
 
 <!-- Search + mark all -->
@@ -491,46 +492,7 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
         </div>
     </div>
 </div>
-<!-- Registrar pago (ventana flotante) -->
-<div class="confirm-overlay" id="payOverlay">
-    <div class="confirm-sheet pay-sheet">
-        <div class="confirm-title">Registrar pago</div>
-        <div class="confirm-text" id="payUserName"></div>
 
-        <label class="pay-label" for="payType">Tipo de pago</label>
-        <select class="note-input" id="payType">
-            <option value="Clase suelta">Clase suelta</option>
-            <option value="Mensualidad">Mensualidad</option>
-            <option value="Paquete clases">Paquete clases</option>
-            <option value="Semipersonalizado">Semipersonalizado</option>
-        </select>
-
-        <div id="payCountWrap" style="display:none">
-            <label class="pay-label" for="payCount">Número de clases</label>
-            <input type="number" class="note-input" id="payCount" min="1" inputmode="numeric">
-        </div>
-
-        <label class="pay-label" for="payAmount">Monto</label>
-        <input type="number" class="note-input" id="payAmount" min="0" inputmode="numeric" placeholder="0">
-
-        <label class="pay-label" for="payMethod">Método de pago</label>
-        <select class="note-input" id="payMethod">
-            <option value="">Seleccionar...</option>
-            <option value="Efectivo">Efectivo</option>
-            <option value="Bancolombia">Bancolombia</option>
-            <option value="Daviplata">Daviplata</option>
-            <option value="Nequi">Nequi</option>
-        </select>
-
-        <label class="pay-label" for="payNotes">Observaciones</label>
-        <input type="text" class="note-input" id="payNotes" placeholder="Opcional" autocomplete="off">
-
-        <div class="confirm-btns">
-            <button class="btn-confirm-no"  id="payCancel">Cancelar</button>
-            <button class="btn-confirm-yes" id="paySave">Guardar pago</button>
-        </div>
-    </div>
-</div>
 <!-- ── Scripts compartidos con la app principal ────────────── -->
 <script src="js/utils.js"></script>
 <script src="js/storage.js"></script>
@@ -652,40 +614,45 @@ function showNoteSheet(prefill) {
     });
 }
 
-/* ── Helper: convertir classTime a minutos para ordenar ───── */
-function parseClassTime(t) {
-    if (!t) return Infinity;                    // sin horario → al final
-    const s = String(t).trim().toLowerCase();
-
-    // "6:00 am", "6:00am", "6 pm", "6:30 p.m."
-    const m12 = s.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)/);
-    if (m12) {
-        let h = parseInt(m12[1], 10);
-        const m = m12[2] ? parseInt(m12[2], 10) : 0;
-        const ap = m12[3].replace(/\./g, '');
-        if (ap === 'pm' && h !== 12) h += 12;
-        if (ap === 'am' && h === 12) h = 0;
-        return h * 60 + m;
-    }
-    // "18:30", "6:00"
-    const m24 = s.match(/(\d{1,2}):(\d{2})/);
-    if (m24) return parseInt(m24[1], 10) * 60 + parseInt(m24[2], 10);
-    // "6", "18"
-    const hOnly = s.match(/^(\d{1,2})$/);
-    if (hOnly) return parseInt(hOnly[1], 10) * 60;
-
-    return Infinity;
+/* ── Contadores (total + por clase según hora de registro) ───── */
+/* Convierte "07:05", "7:05 PM", "07:05 p. m." → minutos del día */
+function timeToMin(s) {
+    const m = String(s || '').match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?\s*m?\.?/i);
+    if (!m) return null;
+    let h = +m[1] % 12;
+    const suffix = (m[3] || '').toLowerCase();
+    if (suffix === 'p') h += 12;
+    else if (!suffix && +m[1] >= 12) h = +m[1];       // formato 24 h
+    else if (!suffix) h = +m[1];
+    return h * 60 + +m[2];
 }
 
-/* ── Contadores ───────────────────────────────────────────── */
+/* Agrupa al bloque horario más cercano (ej: 04:55 y 05:10 → 05:00) */
+function classBucket(timeStr) {
+    const min = timeToMin(timeStr);
+    if (min === null) return null;
+    return Math.round(min / 60) % 24;
+}
+
 function updateCounters() {
-    const ids      = usersCache.map(u => u.id);
-    const records  = attendanceCache.filter(a => ids.includes(a.userId));
-    const present  = records.filter(a => a.status === 'presente').length;
-    document.getElementById('cntPresent').textContent = present;
+    const ids     = new Set(usersCache.map(u => u.id));
+    const present = attendanceCache.filter(a => a.status === 'presente' && ids.has(a.userId));
+    document.getElementById('cntPresent').textContent = present.length;
+
+    const groups = {};
+    present.forEach(a => {
+        const b = classBucket(a.time);
+        const k = b === null ? 'Sin hora' : `${pad2(b)}:00`;
+        groups[k] = (groups[k] || 0) + 1;
+    });
+
+    document.getElementById('cntByClass').innerHTML = Object.entries(groups)
+        .sort(([a], [b]) => (a === 'Sin hora') - (b === 'Sin hora') || a.localeCompare(b))
+        .map(([k, n]) => `<span class="cnt-chip">${k}<strong>${n}</strong></span>`)
+        .join('');
 }
 
-/* Orden según el último día anterior con asistencia registrada */
+/* ── Orden según el último día anterior con asistencia ───────── */
 function getOrderedUsers() {
     const all  = Storage.getAttendance().filter(a => a.status === 'presente');
     const prev = [...new Set(all.filter(a => a.date < selectedDate).map(a => a.date))].sort().pop();
@@ -703,7 +670,7 @@ function getOrderedUsers() {
         return ia === ib ? a.name.localeCompare(b.name) : ia - ib;
     });
 }
-    
+
 /* ── Render lista ─────────────────────────────────────────── */
 function renderList() {
     const list = document.getElementById('userList');
@@ -719,23 +686,18 @@ function renderList() {
             <i class="fas fa-user-slash"></i>
             ${term ? 'Sin resultados para "' + Utils.escapeHtml(term) + '"' : 'No hay usuarios activos'}
         </div>`;
+        updateCounters();
         return;
     }
 
     list.innerHTML = filtered.map((u, idx) => {
         const rec    = attendanceCache.find(a => a.userId === u.id);
         const status = rec?.status || null;
-        const isPresent = status === 'presente';
-        const rowCls = isPresent ? 'is-present' : '';
+        const rowCls = status === 'presente' ? 'is-present' : status === 'ausente' ? 'is-absent' : '';
 
         const noteHtml = rec?.note
             ? `<div class="user-note"><i class="fas fa-user-edit"></i>${Utils.escapeHtml(rec.note)}</div>`
             : '';
-
-        // El botón ✕ solo se activa si el usuario está presente.
-        // Si no está presente, queda deshabilitado (no ejecuta nada).
-        const removeDisabled = isPresent ? '' : 'disabled';
-        const removeTitle    = isPresent ? 'Quitar asistencia' : 'Sin asistencia que quitar';
 
         return `<div class="user-row ${rowCls}" id="row-${u.id}" style="animation-delay:${idx * 0.025}s">
             <div class="user-info">
@@ -743,12 +705,12 @@ function renderList() {
                 ${noteHtml}
             </div>
             <div class="btn-group-attend">
-                <button class="btn-attend present ${isPresent ? 'active' : ''}"
+                <button class="btn-attend present ${status === 'presente' ? 'active' : ''}"
                         onclick="markUser('${u.id}', 'presente')" title="Presente">
                     <i class="fas fa-check"></i>
                 </button>
-                <button class="btn-attend absent ${isPresent ? '' : 'is-disabled'}"
-                        onclick="removeUser('${u.id}')" title="${removeTitle}" ${removeDisabled}>
+                <button class="btn-attend absent ${status === 'ausente' ? 'active' : ''}"
+                        onclick="markUser('${u.id}', 'ausente')" title="Ausente">
                     <i class="fas fa-times"></i>
                 </button>
                 <button class="btn-attend emergency"
@@ -761,95 +723,13 @@ function renderList() {
 
     updateCounters();
 }
-/* ── Registrar pago (ventana flotante) ───────────────────── */
-const PAY_PACK_TYPES = ['Paquete clases', 'Semipersonalizado'];
 
-function payEndDate(type, startStr) {
-    const s = new Date(startStr + 'T00:00:00');
-    if (type === 'Clase suelta') return startStr;
-    const target = new Date(s.getFullYear(), s.getMonth() + 1, s.getDate());
-    if (target.getMonth() !== (s.getMonth() + 1) % 12)
-        return toDateStr(new Date(s.getFullYear(), s.getMonth() + 2, 0));
-    return toDateStr(new Date(target - 86400000));
-}
-
-function showPaySheet(user, prefillNote) {
-    return new Promise(resolve => {
-        const $ = id => document.getElementById(id);
-        const overlay = $('payOverlay');
-        $('payUserName').textContent = `${user.name} — ${user.affiliationType}`;
-        $('payType').value   = 'Clase suelta';
-        $('payCount').value  = '';
-        $('payAmount').value = '';
-        $('payMethod').value = '';
-        $('payNotes').value  = prefillNote || '';
-        $('payCountWrap').style.display = 'none';
-        overlay.classList.add('open');
-
-        const onType = () => {
-            $('payCountWrap').style.display = PAY_PACK_TYPES.includes($('payType').value) ? 'block' : 'none';
-        };
-        const close = (val) => {
-            overlay.classList.remove('open');
-            $('payType').removeEventListener('change', onType);
-            $('paySave').removeEventListener('click', onSave);
-            $('payCancel').removeEventListener('click', onCancel);
-            resolve(val);
-        };
-        const onSave = () => {
-            const type   = $('payType').value;
-            const amount = parseFloat($('payAmount').value);
-            const method = $('payMethod').value;
-            const count  = parseInt($('payCount').value, 10) || null;
-            if (!(amount > 0))  { showToast('Ingresa el monto', 'info'); return; }
-            if (!method)        { showToast('Selecciona el método de pago', 'info'); return; }
-            if (PAY_PACK_TYPES.includes(type) && !count) { showToast('Ingresa el número de clases', 'info'); return; }
-            close({ type, amount, method, count, notes: $('payNotes').value.trim() });
-        };
-        const onCancel = () => close(null);
-        $('payType').addEventListener('change', onType);
-        $('paySave').addEventListener('click', onSave);
-        $('payCancel').addEventListener('click', onCancel);
-        setTimeout(() => $('payAmount').focus(), 50);
-    });
-}
-
-async function askRegisterPayment(user) {
-    const type = (user?.affiliationType || '').trim();
-    if (!/^clase/i.test(type)) return;
-
-    const ok = await showConfirm('Registrar pago', `${user.name} — ${type}. ¿Registrar el pago ahora?`);
-    if (!ok) return;
-
-    const rec = attendanceCache.find(a => a.userId === user.id);
-    const data = await showPaySheet(user, rec?.note || '');
-    if (!data) return;
-
-    const today = Utils.getCurrentDate();
-    try {
-        await Storage.addIncome({
-            userId:        user.id,
-            paymentType:   data.type,
-            amount:        data.amount,
-            paymentMethod: data.method,
-            paymentDate:   today,
-            startDate:     today,
-            endDate:       payEndDate(data.type, today),
-            notes:         data.notes,
-            classCount:    PAY_PACK_TYPES.includes(data.type) ? data.count : null
-        });
-        showToast(`${user.name.split(' ')[0]} — Pago registrado`, 'success');
-    } catch (err) {
-        showToast('Error al guardar el pago. Verifica conexión.', 'info');
-    }
-}
 /* ── Marcar asistencia ────────────────────────────────────── */
 async function markUser(userId, status) {
     const existing = attendanceCache.find(a => a.userId === userId);
     const time     = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     const user     = usersCache.find(u => u.id === userId);
-    const wasPresent = existing?.status === 'presente';
-    
+
     // Usuarios "Clase suelta" son esporádicos: se registra quién asistió
     // realmente para poder cobrarle luego.
     let note = existing?.note || null;
@@ -875,45 +755,14 @@ async function markUser(userId, status) {
             await Storage.updateAttendance(existing.id, { status, time, note });
         } else {
             const saved = await Storage.addAttendance({ userId, date: selectedDate, status, time, note });
+            // Actualizar el id temporal con el real
             const idx = attendanceCache.findIndex(a => a.userId === userId);
             if (idx !== -1 && saved) attendanceCache[idx] = { ...attendanceCache[idx], id: saved.id || attendanceCache[idx].id };
         }
         const label = status === 'presente' ? '✓ Presente' : '✗ Ausente';
         showToast(`${user?.name?.split(' ')[0] || ''} — ${label}`, status === 'presente' ? 'success' : 'info');
-        if (status === 'presente' && !wasPresent) askRegisterPayment(user);
     } catch (err) {
         showToast('Error al guardar. Verifica conexión.', 'info');
-    }
-}
-
-/* ── Quitar asistencia (botón ✕) ──────────────────────────── */
-/* Regla:
-   - Si el usuario NO está registrado como presente → no hace nada.
-   - Si está presente → elimina el registro de asistencia (no lo marca ausente). */
-async function removeUser(userId) {
-    const existing = attendanceCache.find(a => a.userId === userId);
-    if (!existing) return;                       // no hay registro → nada
-    if (existing.status !== 'presente') return;  // no estaba presente → nada
-
-    const user = usersCache.find(u => u.id === userId);
-
-    // Registro temporal (aún no persistido en Sheets): solo quitarlo de cache
-    if (existing.id && existing.id.startsWith('tmp-')) {
-        const idx = attendanceCache.indexOf(existing);
-        if (idx !== -1) attendanceCache.splice(idx, 1);
-        renderList();
-        showToast(`${user?.name?.split(' ')[0] || ''} — asistencia eliminada`, 'info');
-        return;
-    }
-
-    try {
-        await Storage.deleteAttendance(existing.id);
-        const idx = attendanceCache.indexOf(existing);
-        if (idx !== -1) attendanceCache.splice(idx, 1);
-        renderList();
-        showToast(`${user?.name?.split(' ')[0] || ''} — asistencia eliminada`, 'info');
-    } catch (err) {
-        showToast('Error al eliminar. Verifica conexión.', 'info');
     }
 }
 
@@ -981,51 +830,14 @@ document.getElementById('searchInput').addEventListener('input', (e) => {
     renderList();
 });
 
-document.getElementById('searchInput').addEventListener('keydown', async (e) => {
-    if (e.key !== 'Enter') return;
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return;
-
-    // Si ya hay coincidencias entre activos, no hacer nada
-    if (usersCache.some(u => u.name.toLowerCase().includes(term))) return;
-
-    const inactivos = Storage.getUsers().filter(u =>
-        u.status !== 'active' &&
-        u.affiliationType !== 'Entrenador(a)' &&
-        u.name.toLowerCase().includes(term)
-    );
-
-    if (inactivos.length === 0) { showToast('Sin resultados', 'info'); return; }
-    if (inactivos.length > 1)  { showToast('Varios inactivos coinciden, sé más específico', 'info'); return; }
-
-    const u = inactivos[0];
-    const ok = await showConfirm('Usuario inactivo', `"${u.name}" está inactivo. ¿Activarlo?`);
-    if (!ok) return;
-
-    try {
-        const updated = await Storage.updateUser(u.id, { status: 'active' });
-        usersCache.push(updated || { ...u, status: 'active' });
-        usersCache.sort((a, b) => a.name.localeCompare(b.name));
-        renderList();
-        showToast(`${u.name.split(' ')[0]} — Activado`, 'success');
-    } catch (err) {
-        showToast('Error al activar. Verifica conexión.', 'info');
-    }
-});
-    /* ── Inicialización ──────────────────────────────────────── */
+/* ── Inicialización ──────────────────────────────────────── */
 async function init() {
     const list = document.getElementById('userList');
     try {
         await Storage.initialize();
 
-        usersCache = Storage.getUsers()
-            .filter(u => u.status === 'active' && u.affiliationType !== 'Entrenador(a)')
-            .sort((a, b) => {
-                const ta = parseClassTime(a.classTime);
-                const tb = parseClassTime(b.classTime);
-                if (ta !== tb) return ta - tb;              // orden por horario
-                return a.name.localeCompare(b.name, 'es');  // desempate alfabético
-            });
+        usersCache      = Storage.getUsers()
+            .filter(u => u.status === 'active' && u.affiliationType !== 'Entrenador(a)');
         attendanceCache = Storage.getAttendanceByDate(selectedDate);
 
         if (usersCache.length === 0) {
