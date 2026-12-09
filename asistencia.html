@@ -627,11 +627,20 @@ function timeToMin(s) {
     return h * 60 + +m[2];
 }
 
-/* Agrupa al bloque horario más cercano (ej: 04:55 y 05:10 → 05:00) */
+/* Clases del box (minutos del día): 5, 6, 7, 8 am · 4, 5:30, 6:30, 7:30, 8:30 pm */
+const CLASS_SLOTS = [300, 360, 420, 480, 960, 1050, 1110, 1170, 1230];
+
+function slotLabel(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    const h12 = h % 12 || 12;
+    return `${h12}:${pad2(m)} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/* Clase más cercana a la hora de registro */
 function classBucket(timeStr) {
     const min = timeToMin(timeStr);
     if (min === null) return null;
-    return Math.round(min / 60) % 24;
+    return CLASS_SLOTS.reduce((best, s) => Math.abs(s - min) < Math.abs(best - min) ? s : best);
 }
 
 function updateCounters() {
@@ -642,13 +651,13 @@ function updateCounters() {
     const groups = {};
     present.forEach(a => {
         const b = classBucket(a.time);
-        const k = b === null ? 'Sin hora' : `${pad2(b)}:00`;
+        const k = b === null ? 9999 : b;
         groups[k] = (groups[k] || 0) + 1;
     });
 
     document.getElementById('cntByClass').innerHTML = Object.entries(groups)
-        .sort(([a], [b]) => (a === 'Sin hora') - (b === 'Sin hora') || a.localeCompare(b))
-        .map(([k, n]) => `<span class="cnt-chip">${k}<strong>${n}</strong></span>`)
+        .sort(([a], [b]) => a - b)
+        .map(([k, n]) => `<span class="cnt-chip">${+k === 9999 ? 'Sin hora' : slotLabel(+k)}<strong>${n}</strong></span>`)
         .join('');
 }
 
