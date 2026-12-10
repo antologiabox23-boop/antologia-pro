@@ -848,6 +848,23 @@ async function markUser(userId, status) {
     const time     = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     const user     = usersCache.find(u => u.id === userId);
 
+    // X = quitar registro de asistencia (no marcar ausente)
+    if (status === 'ausente') {
+        if (!existing) return;
+        const idx = attendanceCache.indexOf(existing);
+        attendanceCache.splice(idx, 1);
+        renderList();
+        try {
+            if (!String(existing.id).startsWith('tmp-')) await Storage.deleteAttendance(existing.id);
+            showToast(`${user?.name?.split(' ')[0] || ''} — registro eliminado`, 'info');
+        } catch (err) {
+            attendanceCache.splice(idx, 0, existing);
+            renderList();
+            showToast('Error al eliminar. Verifica conexión.', 'info');
+        }
+        return;
+    }
+
     // Usuarios "Clase suelta" son esporádicos: se registra quién asistió
     // realmente para poder cobrarle luego.
     let note = existing?.note || null;
