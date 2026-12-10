@@ -736,8 +736,14 @@ function timeToMin(s) {
     return h * 60 + +m[2];
 }
 
-/* Clases del box (minutos del día): 5, 6, 7, 8 am · 4, 5:30, 6:30, 7:30, 8:30 pm */
-const CLASS_SLOTS = [300, 360, 420, 480, 960, 1050, 1110, 1170, 1230];
+/* Clases (minutos del día). L-V: 5,6,7,8 am · 4,5:30,6:30,7:30 pm · Sábado: 7,8,9 am */
+const SLOTS_WEEK = [300, 360, 420, 480, 960, 1050, 1110, 1170];
+const SLOTS_SAT  = [420, 480, 540];
+function getClassSlots() {
+    const [y, m, d] = String(selectedDate).slice(0, 10).split('-').map(Number);
+    const dow = new Date(y, m - 1, d).getDay();
+    return dow === 0 ? [] : dow === 6 ? SLOTS_SAT : SLOTS_WEEK; // domingo: sin clases
+}
 
 function slotLabel(min) {
     const h = Math.floor(min / 60), m = min % 60;
@@ -748,8 +754,8 @@ function slotLabel(min) {
 /* Clase más cercana a la hora de registro */
 function classBucket(timeStr) {
     const min = timeToMin(timeStr);
-    if (min === null) return null;
-    return CLASS_SLOTS.reduce((best, s) => Math.abs(s - min) < Math.abs(best - min) ? s : best);
+    if (min === null || !getClassSlots().length) return null;
+    return getClassSlots().reduce((best, s) => Math.abs(s - min) < Math.abs(best - min) ? s : best);
 }
 
 function updateCounters() {
