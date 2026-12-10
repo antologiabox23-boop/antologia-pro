@@ -151,6 +151,8 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
     color: var(--muted);
     white-space: nowrap;
 }
+.cnt-chip { cursor: pointer; border: 1px solid transparent; }
+.cnt-chip.active { border-color: var(--teal); color: var(--teal); background: rgba(255,255,255,.12); }
 .cnt-chip strong { color: var(--teal); font-family: 'Barlow Condensed', sans-serif; font-size: .95rem; margin-left: .15rem; }
 
 /* ── Search bar ──────────────────────────────────────────── */
@@ -770,10 +772,19 @@ function updateCounters() {
         groups[k] = (groups[k] || 0) + 1;
     });
 
+    if (classFilter !== null && !(classFilter in groups)) { classFilter = null; renderList(); return; }
+
     document.getElementById('cntByClass').innerHTML = Object.entries(groups)
         .sort(([a], [b]) => a - b)
-        .map(([k, n]) => `<span class="cnt-chip">${+k === 9999 ? 'Sin hora' : slotLabel(+k)}<strong>${n}</strong></span>`)
+        .map(([k, n]) => `<span class="cnt-chip ${classFilter === +k ? 'active' : ''}" onclick="toggleClassFilter(${k})">${+k === 9999 ? 'Sin hora' : slotLabel(+k)}<strong>${n}</strong></span>`)
         .join('');
+}
+
+/* ── Filtro por clase ─────────────────────────────────────── */
+let classFilter = null;
+function toggleClassFilter(k) {
+    classFilter = classFilter === k ? null : k;
+    renderList();
 }
 
 /* ── Orden según el último día anterior con asistencia ───────── */
@@ -801,9 +812,12 @@ function renderList() {
     const term = searchTerm.toLowerCase();
 
     const ordered  = getOrderedUsers();
-    const filtered = term
-        ? ordered.filter(u => u.name.toLowerCase().includes(term))
-        : ordered;
+    const inClass = new Set(attendanceCache
+        .filter(a => a.status === 'presente' && (classBucket(a.time) ?? 9999) === classFilter)
+        .map(a => a.userId));
+    const filtered = ordered
+        .filter(u => classFilter === null || inClass.has(u.id))
+        .filter(u => !term || u.name.toLowerCase().includes(term));
 
     if (filtered.length === 0) {
         list.innerHTML = `<div class="empty-state">
