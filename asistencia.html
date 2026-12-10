@@ -409,6 +409,20 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
     font-family: 'Barlow', sans-serif;
 }
 .confirm-sheet input.note-input:focus { outline: none; border-color: var(--teal); }
+.confirm-sheet select.note-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: .65rem .75rem;
+    font-size: .95rem;
+    margin-bottom: 1rem;
+    font-family: 'Barlow', sans-serif;
+}
+.confirm-sheet .pay-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .25rem; display: block; }
+.confirm-sheet .pay-field { margin-bottom: 1rem; }
+.confirm-sheet .pay-field input.note-input { margin-bottom: 0; }
 
 /* ── Scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 4px; }
@@ -489,6 +503,35 @@ html, body { height: 100%; background: var(--bg); color: var(--text);
         <div class="confirm-btns">
             <button class="btn-confirm-no"  id="noteCancel">Cancelar</button>
             <button class="btn-confirm-yes" id="noteSave">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Registro de pago de clase (cross / telas / pole / clase suelta) -->
+<div class="confirm-overlay" id="payOverlay">
+    <div class="confirm-sheet">
+        <div class="confirm-title">Registrar pago de clase</div>
+        <div class="confirm-text" id="payWho"></div>
+        <div class="pay-field">
+            <label class="pay-label">Monto</label>
+            <input type="number" class="note-input" id="payAmount" inputmode="numeric" min="0" step="500">
+        </div>
+        <div class="pay-field">
+            <label class="pay-label">Método de pago</label>
+            <select class="note-input" id="payMethod">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Bancolombia">Bancolombia</option>
+                <option value="Daviplata">Daviplata</option>
+                <option value="Nequi">Nequi</option>
+            </select>
+        </div>
+        <div class="pay-field">
+            <label class="pay-label">Fecha</label>
+            <input type="date" class="note-input" id="payDate">
+        </div>
+        <div class="confirm-btns">
+            <button class="btn-confirm-no"  id="payCancel">Omitir</button>
+            <button class="btn-confirm-yes" id="paySave">Registrar pago</button>
         </div>
     </div>
 </div>
@@ -612,6 +655,72 @@ function showNoteSheet(prefill) {
         save.addEventListener('click', onSave);
         cancel.addEventListener('click', onCancel);
     });
+}
+
+/* ── Usuarios esporádicos: piden nombre + pago de clase ─────── */
+const DEFAULT_CLASS_PRICE = 15500;
+function needsNameAndPay(user) {
+    if (!user) return false;
+    if (user.affiliationType === 'Clase suelta') return true;
+    return /cross|telas|pole|clase suelta/i.test(user.name || '');
+}
+
+function showPaySheet(who, date) {
+    return new Promise(resolve => {
+        const overlay = document.getElementById('payOverlay');
+        const amount  = document.getElementById('payAmount');
+        const method  = document.getElementById('payMethod');
+        const dateEl  = document.getElementById('payDate');
+        document.getElementById('payWho').textContent = who;
+        amount.value = DEFAULT_CLASS_PRICE;
+        method.value = 'Efectivo';
+        dateEl.value = date;
+        overlay.classList.add('open');
+        const save = document.getElementById('paySave');
+        const cancel = document.getElementById('payCancel');
+        const close = (val) => {
+            overlay.classList.remove('open');
+            save.removeEventListener('click', onSave);
+            cancel.removeEventListener('click', onCancel);
+            resolve(val);
+        };
+        const onSave = () => {
+            const v = parseFloat(amount.value);
+            if (isNaN(v) || v <= 0 || !dateEl.value) { showToast('Revisa monto y fecha', 'info'); return; }
+            close({ amount: v, method: method.value, date: dateEl.value });
+        };
+        const onCancel = () => close(undefined);
+        save.addEventListener('click', onSave);
+        cancel.addEventListener('click', onCancel);
+    });
+}
+
+async function registerClassPayment(user, note) {
+    // Evita duplicar el pago si ya existe uno igual ese día
+    const dup = Storage.getIncome().some(p =>
+        p.userId === user.id && p.paymentType === 'Clase suelta' &&
+        (Utils.normalizeDate(p.paymentDate) || p.paymentDate) === selectedDate &&
+        (p.notes || '') === (note || ''));
+    if (dup) return;
+
+    const pay = await showPaySheet(`${user.name}${note ? ' · ' + note : ''}`, selectedDate);
+    if (!pay) return;
+    try {
+        await Storage.addIncome({
+            userId:        user.id,
+            paymentType:   'Clase suelta',
+            amount:        pay.amount,
+            paymentMethod: pay.method,
+            paymentDate:   pay.date,
+            startDate:     pay.date,
+            endDate:       pay.date,
+            notes:         note || '',
+            classCount:    null
+        });
+        showToast(`Pago registrado: $${pay.amount.toLocaleString('es-CO')}`, 'success');
+    } catch (err) {
+        showToast('Error al registrar el pago.', 'info');
+    }
 }
 
 /* ── Contadores (total + por clase según hora de registro) ───── */
@@ -742,7 +851,8 @@ async function markUser(userId, status) {
     // Usuarios "Clase suelta" son esporádicos: se registra quién asistió
     // realmente para poder cobrarle luego.
     let note = existing?.note || null;
-    if (status === 'presente' && user?.affiliationType === 'Clase suelta') {
+    const askPay = status === 'presente' && needsNameAndPay(user);
+    if (askPay) {
         const entered = await showNoteSheet(note);
         if (entered === undefined) return; // canceló, no se marca
         note = entered;
@@ -770,6 +880,7 @@ async function markUser(userId, status) {
         }
         const label = status === 'presente' ? '✓ Presente' : '✗ Ausente';
         showToast(`${user?.name?.split(' ')[0] || ''} — ${label}`, status === 'presente' ? 'success' : 'info');
+        if (askPay) await registerClassPayment(user, note);
     } catch (err) {
         showToast('Error al guardar. Verifica conexión.', 'info');
     }
