@@ -987,6 +987,64 @@ document.getElementById('searchInput').addEventListener('input', (e) => {
     renderList();
 });
 
+/* ── Reactivar usuario inactivo (Enter sin coincidencias activas) ── */
+const normTxt = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function showChoiceSheet(title, items) {
+    return new Promise(resolve => {
+        const ov = document.createElement('div');
+        ov.className = 'confirm-overlay open';
+        ov.innerHTML = `<div class="confirm-sheet">
+            <h5 style="margin-bottom:.75rem">${Utils.escapeHtml(title)}</h5>
+            <div style="max-height:50vh;overflow:auto">
+                ${items.map(i => `<button type="button" class="btn-attend present" data-id="${i.id}"
+                    style="width:100%;margin-bottom:.4rem;text-align:left;padding:.6rem .8rem">${Utils.escapeHtml(i.label)}</button>`).join('')}
+            </div>
+            <button type="button" class="btn-attend" data-id="" style="width:100%;margin-top:.4rem;padding:.6rem">Cancelar</button>
+        </div>`;
+        ov.addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-id]');
+            if (!b && e.target !== ov) return;
+            ov.remove();
+            resolve(b && b.dataset.id ? b.dataset.id : null);
+        });
+        document.body.appendChild(ov);
+    });
+}
+
+document.getElementById('searchInput').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const words = normTxt(searchTerm).split(/\s+/).filter(Boolean);
+    if (!words.length || words.join('').length < 2) return;
+    const match = u => words.every(w => normTxt(u.name).includes(w));
+    if (usersCache.some(match)) return; // hay activos coincidentes
+
+    const inactive = Storage.getUsers().filter(u =>
+        u.status !== 'active' && u.affiliationType !== 'Entrenador(a)' && match(u));
+    if (!inactive.length) { showToast('Sin coincidencias en inactivos', 'info'); return; }
+
+    let target;
+    if (inactive.length === 1) {
+        const ok = await showConfirm('Reactivar usuario', `¿Reactivar a ${inactive[0].name}?`);
+        if (!ok) return;
+        target = inactive[0];
+    } else {
+        const id = await showChoiceSheet('¿Cuál usuario reactivar?', inactive.map(u => ({ id: u.id, label: u.name })));
+        if (!id) return;
+        target = inactive.find(u => String(u.id) === String(id));
+    }
+
+    try {
+        await Storage.updateUser(target.id, { status: 'active' });
+        target.status = 'active';
+        usersCache.push(target);
+        showToast(`${target.name.split(' ')[0]} reactivado`, 'success');
+        renderList();
+    } catch (err) {
+        showToast('Error al reactivar. Verifica conexión.', 'info');
+    }
+});
+
 /* ── Inicialización ──────────────────────────────────────── */
 async function init() {
     const list = document.getElementById('userList');
